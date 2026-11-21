@@ -9,11 +9,11 @@
     "tipo": {
       "type": "string",
       "enum": [
-        "Comum",
+        "Livre",
         "Evento",
         "Servi\u00e7o"
       ],
-      "default": "Comum",
+      "default": "Livre",
       "title": "Tipo"
     },
     "valor": {
@@ -53,7 +53,20 @@
   ],
   "rls": {
     "create": null,
-    "read": null,
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
     "update": null,
     "delete": {
       "user_condition": {
