@@ -1,5 +1,7 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -185,14 +187,29 @@ export const createApp = (db = getDb()) => {
   const app = express();
   const authMiddleware = createAuthMiddleware(db);
   const allowedOrigins = getAllowedOrigins();
+  const isProduction = process.env.NODE_ENV === 'production';
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { message: 'Too many authentication attempts. Try again later.' },
+  });
 
+  app.use(helmet({
+    contentSecurityPolicy: isProduction
+      ? undefined
+      : { directives: { upgradeInsecureRequests: null } },
+    strictTransportSecurity: isProduction ? undefined : false,
+  }));
   app.use(cors({
     origin(origin, callback) {
-      callback(null, !origin || allowedOrigins.has(origin));
+      callback(null, Boolean(origin && allowedOrigins.has(origin)));
     },
     credentials: true,
   }));
-  app.use(express.json());
+  app.use(['/api/auth/login', '/api/auth/register'], authLimiter);
+  app.use(express.json({ limit: '10kb' }));
   app.use((req, res, next) => {
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       return next();
@@ -402,6 +419,18 @@ export const createApp = (db = getDb()) => {
 
     db.prepare('DELETE FROM vouchers WHERE id = ?').run(id);
     return res.json({ deleted: true, id });
+  });
+
+  app.use((error, req, res, next) => {
+    if (error?.type === 'entity.too.large') {
+      return res.status(413).json({ message: 'Request body must not exceed 10 KB' });
+    }
+
+    if (error?.type === 'entity.parse.failed') {
+      return res.status(400).json({ message: 'Invalid JSON body' });
+    }
+
+    return next(error);
   });
 
   return app;

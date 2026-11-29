@@ -46,6 +46,8 @@ test('public registration creates a regular user and cannot access voucher route
   assert.equal(registration.status, 201);
   assert.equal(user.role, 'user');
   assert.equal(db.prepare('SELECT role FROM users WHERE id = ?').get(user.id).role, 'user');
+  assert.equal(registration.headers.get('access-control-allow-origin'), FRONTEND_ORIGIN);
+  assert.equal(registration.headers.get('access-control-allow-credentials'), 'true');
   assert.equal('token' in payload, false);
   assert.ok(cookie.startsWith('voucher_rest_session='));
   assert.match(setCookie, /;\s*HttpOnly/i);
@@ -335,5 +337,81 @@ test('state-changing requests reject untrusted origins', async (t) => {
   });
 
   assert.equal(response.status, 403);
+  assert.equal(response.headers.get('access-control-allow-origin'), null);
   assert.equal(db.prepare('SELECT COUNT(*) AS total FROM users').get().total, 0);
+});
+
+test('security headers are applied and HSTS is production-only', async (t) => {
+  const { baseUrl } = await startTestServer(t);
+  const response = await fetch(`${baseUrl}/api/auth/me`);
+
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(response.headers.get('x-powered-by'), null);
+  assert.ok(response.headers.get('content-security-policy'));
+  if (process.env.NODE_ENV === 'production') {
+    assert.ok(response.headers.get('strict-transport-security'));
+  } else {
+    assert.equal(response.headers.get('strict-transport-security'), null);
+  }
+});
+
+test('login and registration share a limit of 10 attempts per IP per 15 minutes', async (t) => {
+  const { baseUrl } = await startTestServer(t);
+
+  for (let attempt = 0; attempt < 9; attempt += 1) {
+    const response = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: FRONTEND_ORIGIN },
+      body: JSON.stringify({ email: 'unknown@example.com', password: 'wrong-password' }),
+    });
+    assert.equal(response.status, 401);
+  }
+
+  const registration = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: FRONTEND_ORIGIN },
+    body: JSON.stringify({
+      name: 'Rate Limited User',
+      email: 'rate-limited@example.com',
+      password: 'a-secure-password',
+    }),
+  });
+  assert.equal(registration.status, 201);
+
+  const limitedLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: FRONTEND_ORIGIN },
+    body: JSON.stringify({ email: 'unknown@example.com', password: 'wrong-password' }),
+  });
+  assert.equal(limitedLogin.status, 429);
+  assert.equal((await limitedLogin.json()).message, 'Too many authentication attempts. Try again later.');
+});
+
+test('JSON request bodies larger than 10 KB are rejected', async (t) => {
+  const { db, baseUrl } = await startTestServer(t);
+  const response = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: FRONTEND_ORIGIN },
+    body: JSON.stringify({
+      name: 'x'.repeat(11 * 1024),
+      email: 'oversized@example.com',
+      password: 'a-secure-password',
+    }),
+  });
+
+  assert.equal(response.status, 413);
+  assert.deepEqual(await response.json(), { message: 'Request body must not exceed 10 KB' });
+  assert.equal(db.prepare('SELECT COUNT(*) AS total FROM users').get().total, 0);
+});
+
+test('malformed JSON bodies return a client error', async (t) => {
+  const { baseUrl } = await startTestServer(t);
+  const response = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: FRONTEND_ORIGIN },
+    body: '{"name":',
+  });
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { message: 'Invalid JSON body' });
 });

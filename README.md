@@ -42,6 +42,10 @@ NODE_ENV=production
 
 Requisições que alteram dados também precisam enviar uma origem permitida; mantenha frontend e API na mesma origem ou configure as origens explicitamente. O proxy de desenvolvimento já encaminha `/api` e aceita `http://localhost:5173` e `http://127.0.0.1:5173`. Com `SameSite=Lax`, frontend e API precisam ser same-site; domínios de sites diferentes exigiriam `SameSite=None; Secure` e proteção CSRF adicional, configuração que este projeto não habilita.
 
+## Proteções da API
+
+A API aplica os headers do Helmet, limita corpos JSON a 10 KB e compartilha um limite de 10 tentativas a cada 15 minutos por IP entre login e cadastro. O limitador usa armazenamento em memória: em produção com várias instâncias, configure um armazenamento compartilhado. Atrás de proxy, configure `trust proxy` somente para os proxies confiáveis para que o limite use o IP correto. HSTS fica habilitado somente em produção.
+
 ## Stack
 
 - React
