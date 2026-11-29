@@ -75,6 +75,7 @@ const localAuth = {
 
   redirectToLogin(nextUrl = window.location.href) {
     if (typeof window === 'undefined') return;
+    clearSession();
     const target = new URL(nextUrl, window.location.origin).toString();
     const finalTarget = `${window.location.origin}/login?returnTo=${encodeURIComponent(target)}`;
     window.location.href = finalTarget;
