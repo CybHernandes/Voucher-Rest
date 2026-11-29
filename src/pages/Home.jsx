@@ -80,6 +80,7 @@ export default function Home() {
   const [filter, setFilter] = useState("todos");
   const [search, setSearch] = useState("");
   const [dismissedBanner, setDismissedBanner] = useState(false);
+  const [voucherActionError, setVoucherActionError] = useState("");
 
   useEffect(() => {
     const loadVouchers = async () => {
@@ -129,32 +130,34 @@ export default function Home() {
   };
 
   const handleResgatar = async (voucher) => {
+    setVoucherActionError("");
+
     try {
-      const response = await apiRequest(`/api/vouchers/${voucher.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status: 'resgatado' }),
+      await apiRequest(`/api/vouchers/${voucher.id}/redeem`, {
+        method: 'POST',
       });
 
       setVouchers((current) =>
-        current.map((item) => item.id === voucher.id ? response.voucher : item)
+        current.map((item) => item.id === voucher.id ? { ...item, status: 'resgatado' } : item)
       );
     } catch (error) {
-      console.error('Failed to redeem voucher:', error);
+      setVoucherActionError(error.message || 'Não foi possível resgatar o voucher.');
     }
   };
 
   const handleCancelar = async (voucher) => {
+    setVoucherActionError("");
+
     try {
-      const response = await apiRequest(`/api/vouchers/${voucher.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status: 'cancelado' }),
+      await apiRequest(`/api/vouchers/${voucher.id}/cancel`, {
+        method: 'POST',
       });
 
       setVouchers((current) =>
-        current.map((item) => item.id === voucher.id ? response.voucher : item)
+        current.map((item) => item.id === voucher.id ? { ...item, status: 'cancelado' } : item)
       );
     } catch (error) {
-      console.error('Failed to cancel voucher:', error);
+      setVoucherActionError(error.message || 'Não foi possível cancelar o voucher.');
     }
   };
 
@@ -210,6 +213,12 @@ export default function Home() {
                 Novo voucher
               </Button>
             </div>
+
+            {voucherActionError ? (
+              <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {voucherActionError}
+              </div>
+            ) : null}
 
             <VoucherTable
               vouchers={filteredVouchers}

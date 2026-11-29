@@ -62,6 +62,18 @@ const seedIfEmpty = (db) => {
 
 const generateToken = () => crypto.randomBytes(24).toString('hex');
 
+const todayBR = () => {
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const getPart = (type) => parts.find((part) => part.type === type)?.value;
+
+  return `${getPart('year')}-${getPart('month')}-${getPart('day')}`;
+};
+
 const toPublicUser = (user) => ({
   id: user.id,
   name: user.name,
@@ -178,6 +190,54 @@ export const createApp = (db = getDb()) => {
 
   app.use('/api/vouchers', authMiddleware, createAdminMiddleware());
 
+  app.post('/api/vouchers/:id/redeem', (req, res) => {
+    const result = db.prepare(`
+      UPDATE vouchers
+      SET status = 'resgatado', updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND status = 'ativo' AND data_vencimento >= ?
+    `).run(req.params.id, todayBR());
+
+    if (result.changes === 0) {
+      const voucher = db.prepare(
+        'SELECT status, data_vencimento FROM vouchers WHERE id = ?'
+      ).get(req.params.id);
+
+      if (!voucher) {
+        return res.status(404).json({ message: 'Voucher não encontrado' });
+      }
+
+      return res.status(409).json({
+        message: `Não resgatável (status: ${voucher.status}, vence em ${voucher.data_vencimento})`,
+      });
+    }
+
+    return res.json({ ok: true });
+  });
+
+  app.post('/api/vouchers/:id/cancel', (req, res) => {
+    const result = db.prepare(`
+      UPDATE vouchers
+      SET status = 'cancelado', updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND status = 'ativo' AND data_vencimento >= ?
+    `).run(req.params.id, todayBR());
+
+    if (result.changes === 0) {
+      const voucher = db.prepare(
+        'SELECT status, data_vencimento FROM vouchers WHERE id = ?'
+      ).get(req.params.id);
+
+      if (!voucher) {
+        return res.status(404).json({ message: 'Voucher não encontrado' });
+      }
+
+      return res.status(409).json({
+        message: `Não cancelável (status: ${voucher.status}, vence em ${voucher.data_vencimento})`,
+      });
+    }
+
+    return res.json({ ok: true });
+  });
+
   app.get('/api/vouchers', (req, res) => {
     const vouchers = db.prepare('SELECT * FROM vouchers ORDER BY created_at DESC').all();
     res.json({ vouchers: vouchers.map(toVoucher) });
@@ -206,18 +266,49 @@ export const createApp = (db = getDb()) => {
 
   app.patch('/api/vouchers/:id', (req, res) => {
     const { id } = req.params;
-    const existing = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
+    const payload = req.body;
+    const editableFields = ['nome', 'tipo', 'valor'];
 
-    if (!existing) {
-      return res.status(404).json({ message: 'Voucher not found' });
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      Array.isArray(payload) ||
+      Object.keys(payload).length === 0 ||
+      Object.keys(payload).some((field) => !editableFields.includes(field))
+    ) {
+      return res.status(400).json({ message: 'Only nome, tipo and valor can be updated' });
     }
 
-    const next = { ...existing, ...req.body };
-    db.prepare(`
+    if (
+      ('nome' in payload && (typeof payload.nome !== 'string' || !payload.nome.trim())) ||
+      ('tipo' in payload && (typeof payload.tipo !== 'string' || !payload.tipo.trim())) ||
+      ('valor' in payload && (!Number.isFinite(Number(payload.valor)) || Number(payload.valor) <= 0))
+    ) {
+      return res.status(400).json({ message: 'Invalid voucher fields' });
+    }
+
+    const fields = editableFields.filter((field) => field in payload);
+    const assignments = fields.map((field) => `${field} = ?`).join(', ');
+    const values = fields.map((field) => field === 'valor' ? Number(payload[field]) : payload[field]);
+    const result = db.prepare(`
       UPDATE vouchers
-      SET nome = ?, tipo = ?, valor = ?, data_emitida = ?, data_vencimento = ?, status = ?, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(next.nome, next.tipo, Number(next.valor), next.data_emitida, next.data_vencimento, next.status, id);
+      SET ${assignments}, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND status = 'ativo' AND data_vencimento >= ?
+    `).run(...values, id, todayBR());
+
+    if (result.changes === 0) {
+      const existing = db.prepare(
+        'SELECT status, data_vencimento FROM vouchers WHERE id = ?'
+      ).get(id);
+
+      if (!existing) {
+        return res.status(404).json({ message: 'Voucher not found' });
+      }
+
+      return res.status(409).json({
+        message: `Voucher não editável (status: ${existing.status}, vence em ${existing.data_vencimento})`,
+      });
+    }
 
     const voucher = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
     return res.json({ voucher: toVoucher(voucher) });

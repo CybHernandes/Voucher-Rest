@@ -89,7 +89,11 @@ export default function Admin() {
       if (editingId) {
         const response = await apiRequest(`/api/vouchers/${editingId}`, {
           method: 'PATCH',
-          body: JSON.stringify(payload),
+          body: JSON.stringify({
+            nome: payload.nome,
+            tipo: payload.tipo,
+            valor: payload.valor,
+          }),
         });
         setVouchers((current) => current.map((item) => item.id === editingId ? response.voucher : item));
       } else {
@@ -176,18 +180,18 @@ export default function Admin() {
 
             <div className="space-y-2">
               <Label>Data emitida</Label>
-              <Input type="date" value={form.data_emitida} onChange={handleChange('data_emitida')} />
+              <Input type="date" value={form.data_emitida} onChange={handleChange('data_emitida')} disabled={Boolean(editingId)} />
             </div>
 
             <div className="space-y-2">
               <Label>Data vencimento</Label>
-              <Input type="date" value={form.data_vencimento} onChange={handleChange('data_vencimento')} />
+              <Input type="date" value={form.data_vencimento} onChange={handleChange('data_vencimento')} disabled={Boolean(editingId)} />
             </div>
 
             <div className="space-y-2">
               <Label>Status</Label>
               <Select value={form.status} onValueChange={(value) => setForm((current) => ({ ...current, status: value }))}>
-                <SelectTrigger>
+                <SelectTrigger disabled={Boolean(editingId)}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
