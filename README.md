@@ -64,7 +64,7 @@ A API aplica os headers do Helmet, limita corpos JSON a 10 KB e compartilha um l
 
 ```bash
 npm install
-npm run dev
+npm run dev:all
 ```
 
 ## Estrutura principal
