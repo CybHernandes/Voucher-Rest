@@ -15,6 +15,20 @@ Este projeto é uma aplicação React + Vite para gerenciar vouchers de restaura
 - Fluxo de autenticação local com backend mínimo
 - Estrutura pronta para uso em desenvolvimento local
 
+## Acesso administrativo
+
+O cadastro público cria contas com o papel `user`. Somente contas com papel `admin` podem consultar ou alterar vouchers. Para promover uma conta após o cadastro, atualize-a diretamente no banco SQLite:
+
+```sql
+UPDATE users SET role = 'admin' WHERE email = 'admin@email.com';
+```
+
+Antes de publicar esta correção, revise os usuários existentes: contas criadas pela versão anterior podem ter recebido o papel `admin` automaticamente. Rebaixe para `user` qualquer conta administrativa que não seja reconhecida:
+
+```sql
+UPDATE users SET role = 'user' WHERE email = 'conta-nao-reconhecida@email.com';
+```
+
 ## Stack
 
 - React

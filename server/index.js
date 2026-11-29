@@ -1,13 +1,11 @@
 import express from 'express';
 import cors from 'cors';
 import crypto from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { getDb, hashPassword, verifyPassword, ensureDataDir } from './db.js';
 
-const app = express();
 const PORT = 3001;
-const db = getDb();
-
-ensureDataDir();
 
 const seedVouchers = [
   {
@@ -48,7 +46,7 @@ const seedVouchers = [
   },
 ];
 
-const seedIfEmpty = () => {
+const seedIfEmpty = (db) => {
   const count = db.prepare('SELECT COUNT(*) AS total FROM vouchers').get().total;
   if (count === 0) {
     const insert = db.prepare(`
@@ -61,11 +59,6 @@ const seedIfEmpty = () => {
     }
   }
 };
-
-seedIfEmpty();
-
-app.use(cors());
-app.use(express.json());
 
 const generateToken = () => crypto.randomBytes(24).toString('hex');
 
@@ -86,7 +79,7 @@ const toVoucher = (row) => ({
   status: row.status,
 });
 
-const authMiddleware = (req, res, next) => {
+const createAuthMiddleware = (db) => (req, res, next) => {
   const authHeader = req.headers.authorization || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
 
@@ -103,126 +96,152 @@ const authMiddleware = (req, res, next) => {
   next();
 };
 
-app.post('/api/auth/register', (req, res) => {
-  const { name, email, password } = req.body || {};
-
-  if (!name || !email || !password) {
-    return res.status(400).json({ message: 'Name, email and password are required' });
+const createAdminMiddleware = () => (req, res, next) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ message: 'Administrator access required' });
   }
 
-  const normalizedEmail = String(email).trim().toLowerCase();
-  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(normalizedEmail);
+  next();
+};
 
-  if (existing) {
-    return res.status(409).json({ message: 'User already exists' });
-  }
+export const createApp = (db = getDb()) => {
+  seedIfEmpty(db);
 
-  const { hash, salt } = hashPassword(String(password));
-  const userId = crypto.randomUUID();
-  const token = generateToken();
+  const app = express();
+  const authMiddleware = createAuthMiddleware(db);
 
-  db.prepare(`
-    INSERT INTO users (id, name, email, password_hash, password_salt, role, token)
-    VALUES (?, ?, ?, ?, ?, 'admin', ?)
-  `).run(userId, String(name).trim(), normalizedEmail, hash, salt, token);
+  app.use(cors());
+  app.use(express.json());
 
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+  app.post('/api/auth/register', (req, res) => {
+    const { name, email, password } = req.body || {};
 
-  return res.status(201).json({
-    token,
-    user: toPublicUser(user),
+    if (!name || !email || !password) {
+      return res.status(400).json({ message: 'Name, email and password are required' });
+    }
+
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(normalizedEmail);
+
+    if (existing) {
+      return res.status(409).json({ message: 'User already exists' });
+    }
+
+    const { hash, salt } = hashPassword(String(password));
+    const userId = crypto.randomUUID();
+    const token = generateToken();
+
+    db.prepare(`
+      INSERT INTO users (id, name, email, password_hash, password_salt, role, token)
+      VALUES (?, ?, ?, ?, ?, 'user', ?)
+    `).run(userId, String(name).trim(), normalizedEmail, hash, salt, token);
+
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+
+    return res.status(201).json({
+      token,
+      user: toPublicUser(user),
+    });
   });
-});
 
-app.post('/api/auth/login', (req, res) => {
-  const { email, password } = req.body || {};
+  app.post('/api/auth/login', (req, res) => {
+    const { email, password } = req.body || {};
 
-  if (!email || !password) {
-    return res.status(400).json({ message: 'Email and password are required' });
-  }
+    if (!email || !password) {
+      return res.status(400).json({ message: 'Email and password are required' });
+    }
 
-  const normalizedEmail = String(email).trim().toLowerCase();
-  const user = db.prepare('SELECT * FROM users WHERE email = ?').get(normalizedEmail);
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const user = db.prepare('SELECT * FROM users WHERE email = ?').get(normalizedEmail);
 
-  if (!user || !verifyPassword(String(password), user.password_hash, user.password_salt)) {
-    return res.status(401).json({ message: 'Invalid credentials' });
-  }
+    if (!user || !verifyPassword(String(password), user.password_hash, user.password_salt)) {
+      return res.status(401).json({ message: 'Invalid credentials' });
+    }
 
-  const token = generateToken();
-  db.prepare('UPDATE users SET token = ? WHERE id = ?').run(token, user.id);
+    const token = generateToken();
+    db.prepare('UPDATE users SET token = ? WHERE id = ?').run(token, user.id);
 
-  return res.json({
-    token,
-    user: toPublicUser(user),
+    return res.json({
+      token,
+      user: toPublicUser(user),
+    });
   });
-});
 
-app.get('/api/auth/me', authMiddleware, (req, res) => {
-  res.json({ user: toPublicUser(req.user) });
-});
+  app.get('/api/auth/me', authMiddleware, (req, res) => {
+    res.json({ user: toPublicUser(req.user) });
+  });
 
-app.post('/api/auth/logout', authMiddleware, (req, res) => {
-  db.prepare('UPDATE users SET token = NULL WHERE id = ?').run(req.user.id);
-  return res.json({ ok: true });
-});
+  app.post('/api/auth/logout', authMiddleware, (req, res) => {
+    db.prepare('UPDATE users SET token = NULL WHERE id = ?').run(req.user.id);
+    return res.json({ ok: true });
+  });
 
-app.get('/api/vouchers', authMiddleware, (req, res) => {
-  const vouchers = db.prepare('SELECT * FROM vouchers ORDER BY created_at DESC').all();
-  res.json({ vouchers: vouchers.map(toVoucher) });
-});
+  app.use('/api/vouchers', authMiddleware, createAdminMiddleware());
 
-app.post('/api/vouchers', authMiddleware, (req, res) => {
-  const payload = req.body || {};
-  const id = `voucher-${Date.now()}`;
-  const voucher = {
-    id,
-    nome: payload.nome || 'Novo Voucher',
-    tipo: payload.tipo || 'Comum',
-    valor: Number(payload.valor || 0),
-    data_emitida: payload.data_emitida || new Date().toISOString().slice(0, 10),
-    data_vencimento: payload.data_vencimento || new Date().toISOString().slice(0, 10),
-    status: 'ativo',
-  };
+  app.get('/api/vouchers', (req, res) => {
+    const vouchers = db.prepare('SELECT * FROM vouchers ORDER BY created_at DESC').all();
+    res.json({ vouchers: vouchers.map(toVoucher) });
+  });
 
-  db.prepare(`
-    INSERT INTO vouchers (id, nome, tipo, valor, data_emitida, data_vencimento, status)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(voucher.id, voucher.nome, voucher.tipo, voucher.valor, voucher.data_emitida, voucher.data_vencimento, voucher.status);
+  app.post('/api/vouchers', (req, res) => {
+    const payload = req.body || {};
+    const id = `voucher-${Date.now()}`;
+    const voucher = {
+      id,
+      nome: payload.nome || 'Novo Voucher',
+      tipo: payload.tipo || 'Comum',
+      valor: Number(payload.valor || 0),
+      data_emitida: payload.data_emitida || new Date().toISOString().slice(0, 10),
+      data_vencimento: payload.data_vencimento || new Date().toISOString().slice(0, 10),
+      status: 'ativo',
+    };
 
-  res.status(201).json({ voucher });
-});
+    db.prepare(`
+      INSERT INTO vouchers (id, nome, tipo, valor, data_emitida, data_vencimento, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(voucher.id, voucher.nome, voucher.tipo, voucher.valor, voucher.data_emitida, voucher.data_vencimento, voucher.status);
 
-app.patch('/api/vouchers/:id', authMiddleware, (req, res) => {
-  const { id } = req.params;
-  const existing = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
+    res.status(201).json({ voucher });
+  });
 
-  if (!existing) {
-    return res.status(404).json({ message: 'Voucher not found' });
-  }
+  app.patch('/api/vouchers/:id', (req, res) => {
+    const { id } = req.params;
+    const existing = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
 
-  const next = { ...existing, ...req.body };
-  db.prepare(`
-    UPDATE vouchers
-    SET nome = ?, tipo = ?, valor = ?, data_emitida = ?, data_vencimento = ?, status = ?, updated_at = CURRENT_TIMESTAMP
-    WHERE id = ?
-  `).run(next.nome, next.tipo, Number(next.valor), next.data_emitida, next.data_vencimento, next.status, id);
+    if (!existing) {
+      return res.status(404).json({ message: 'Voucher not found' });
+    }
 
-  const voucher = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
-  return res.json({ voucher: toVoucher(voucher) });
-});
+    const next = { ...existing, ...req.body };
+    db.prepare(`
+      UPDATE vouchers
+      SET nome = ?, tipo = ?, valor = ?, data_emitida = ?, data_vencimento = ?, status = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(next.nome, next.tipo, Number(next.valor), next.data_emitida, next.data_vencimento, next.status, id);
 
-app.delete('/api/vouchers/:id', authMiddleware, (req, res) => {
-  const { id } = req.params;
-  const existing = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
+    const voucher = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
+    return res.json({ voucher: toVoucher(voucher) });
+  });
 
-  if (!existing) {
-    return res.status(404).json({ message: 'Voucher not found' });
-  }
+  app.delete('/api/vouchers/:id', (req, res) => {
+    const { id } = req.params;
+    const existing = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
 
-  db.prepare('DELETE FROM vouchers WHERE id = ?').run(id);
-  return res.json({ deleted: true, id });
-});
+    if (!existing) {
+      return res.status(404).json({ message: 'Voucher not found' });
+    }
 
-app.listen(PORT, () => {
-  console.log(`Voucher Rest API running on http://localhost:${PORT}`);
-});
+    db.prepare('DELETE FROM vouchers WHERE id = ?').run(id);
+    return res.json({ deleted: true, id });
+  });
+
+  return app;
+};
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  ensureDataDir();
+  const app = createApp();
+  app.listen(PORT, () => {
+    console.log(`Voucher Rest API running on http://localhost:${PORT}`);
+  });
+}
