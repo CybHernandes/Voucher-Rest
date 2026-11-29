@@ -6,8 +6,7 @@ import VoucherTable from "@/components/voucher/VoucherTable";
 import ExpiringSoonBanner from "@/components/voucher/ExpiringSoonBanner";
 import MetricCards from "@/components/voucher/MetricCards";
 import { getEffectiveStatus, isExpiringSoon, todayISO } from "@/lib/voucherUtils";
-
-const STORAGE_KEY = "voucher-rest-vouchers";
+import { base44 } from '@/api/base44Client';
 
 const createInitialVouchers = () => [
   {
@@ -48,15 +47,12 @@ const createInitialVouchers = () => [
   },
 ];
 
-const getToken = () => sessionStorage.getItem("voucher_rest_token");
-
 const apiRequest = async (path, options = {}) => {
-  const token = getToken();
   const response = await fetch(path, {
     ...options,
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     },
   });
@@ -81,6 +77,7 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [dismissedBanner, setDismissedBanner] = useState(false);
   const [voucherActionError, setVoucherActionError] = useState("");
+  const [logoutError, setLogoutError] = useState("");
 
   useEffect(() => {
     const loadVouchers = async () => {
@@ -161,10 +158,13 @@ export default function Home() {
     }
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem("voucher_rest_user");
-    sessionStorage.removeItem("voucher_rest_token");
-    window.location.href = "/login";
+  const handleLogout = async () => {
+    setLogoutError("");
+    try {
+      await base44.auth.logout();
+    } catch (error) {
+      setLogoutError(error.message || 'Não foi possível encerrar a sessão.');
+    }
   };
 
   return (
@@ -191,6 +191,12 @@ export default function Home() {
             </div>
           </div>
         </header>
+
+        {logoutError ? (
+          <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {logoutError}
+          </div>
+        ) : null}
 
         {!dismissedBanner && expiringSoon.length > 0 && (
           <ExpiringSoonBanner vouchers={expiringSoon} onDismiss={() => setDismissedBanner(true)} />

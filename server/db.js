@@ -8,6 +8,7 @@ const DB_PATH = path.resolve(process.cwd(), 'server', 'data.sqlite');
 export const createDb = (dbPath = DB_PATH) => {
   const db = new DatabaseSync(dbPath);
 
+  db.exec('PRAGMA foreign_keys = ON;');
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -16,9 +17,18 @@ export const createDb = (dbPath = DB_PATH) => {
       password_hash TEXT NOT NULL,
       password_salt TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'user',
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      token TEXT
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      expires_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON sessions(user_id);
+    CREATE INDEX IF NOT EXISTS sessions_expires_at_idx ON sessions(expires_at);
 
     CREATE TABLE IF NOT EXISTS vouchers (
       id TEXT PRIMARY KEY,
@@ -32,6 +42,13 @@ export const createDb = (dbPath = DB_PATH) => {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
   `);
+
+  const userColumns = db.prepare('PRAGMA table_info(users)').all();
+  if (userColumns.some((column) => column.name === 'token')) {
+    db.exec('PRAGMA secure_delete = ON;');
+    db.prepare('UPDATE users SET token = NULL').run();
+    db.exec('ALTER TABLE users DROP COLUMN token;');
+  }
 
   return db;
 };

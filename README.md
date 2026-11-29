@@ -29,6 +29,19 @@ Antes de publicar esta correção, revise os usuários existentes: contas criada
 UPDATE users SET role = 'user' WHERE email = 'conta-nao-reconhecida@email.com';
 ```
 
+## Sessões e cookies
+
+As sessões duram sete dias. O navegador recebe um cookie `HttpOnly` com `SameSite=Lax`; em produção (`NODE_ENV=production`), ele também recebe `Secure`. O banco guarda somente o SHA-256 do token, com validade e usuário associados. Cada login cria uma sessão independente, e o logout encerra apenas a sessão daquele navegador.
+
+Na primeira inicialização após esta migração, tokens antigos em texto puro serão removidos e todos precisarão entrar novamente. Em produção, configure `CORS_ORIGINS` com as origens exatas da aplicação, separadas por vírgula, por exemplo:
+
+```text
+CORS_ORIGINS=https://vouchers.example.com
+NODE_ENV=production
+```
+
+Requisições que alteram dados também precisam enviar uma origem permitida; mantenha frontend e API na mesma origem ou configure as origens explicitamente. O proxy de desenvolvimento já encaminha `/api` e aceita `http://localhost:5173` e `http://127.0.0.1:5173`. Com `SameSite=Lax`, frontend e API precisam ser same-site; domínios de sites diferentes exigiriam `SameSite=None; Secure` e proteção CSRF adicional, configuração que este projeto não habilita.
+
 ## Stack
 
 - React

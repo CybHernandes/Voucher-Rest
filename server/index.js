@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { getDb, hashPassword, verifyPassword, ensureDataDir } from './db.js';
 
 const PORT = 3001;
+const SESSION_COOKIE_NAME = 'voucher_rest_session';
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const seedVouchers = [
   {
@@ -61,6 +63,58 @@ const seedIfEmpty = (db) => {
 };
 
 const generateToken = () => crypto.randomBytes(24).toString('hex');
+const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
+
+const getCookieOptions = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax',
+  path: '/',
+  maxAge: SESSION_TTL_MS,
+});
+
+const getClearCookieOptions = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax',
+  path: '/',
+});
+
+const getAllowedOrigins = () => {
+  const configuredOrigins = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  const developmentOrigins = process.env.NODE_ENV === 'production'
+    ? []
+    : ['http://localhost:5173', 'http://127.0.0.1:5173'];
+
+  return new Set([...developmentOrigins, ...configuredOrigins]);
+};
+
+const getSessionToken = (req) => {
+  const prefix = `${SESSION_COOKIE_NAME}=`;
+  const cookie = (req.headers.cookie || '')
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(prefix));
+
+  return cookie ? cookie.slice(prefix.length) : null;
+};
+
+const issueSession = (db, userId, res) => {
+  const token = generateToken();
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
+  const now = new Date().toISOString();
+
+  db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now);
+  db.prepare(`
+    INSERT INTO sessions (token_hash, user_id, expires_at)
+    VALUES (?, ?, ?)
+  `).run(hashToken(token), userId, expiresAt);
+
+  res.cookie(SESSION_COOKIE_NAME, token, getCookieOptions());
+};
 
 const todayBR = () => {
   const parts = new Intl.DateTimeFormat('en', {
@@ -92,19 +146,28 @@ const toVoucher = (row) => ({
 });
 
 const createAuthMiddleware = (db) => (req, res, next) => {
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-
+  const token = getSessionToken(req);
   if (!token) {
     return res.status(401).json({ message: 'Authentication required' });
   }
 
-  const user = db.prepare('SELECT * FROM users WHERE token = ?').get(token);
-  if (!user) {
+  const tokenHash = hashToken(token);
+  const now = new Date().toISOString();
+  const session = db.prepare(`
+    SELECT users.*
+    FROM sessions
+    JOIN users ON users.id = sessions.user_id
+    WHERE sessions.token_hash = ? AND sessions.expires_at > ?
+  `).get(tokenHash, now);
+
+  if (!session) {
+    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+    res.clearCookie(SESSION_COOKIE_NAME, getClearCookieOptions());
     return res.status(401).json({ message: 'Invalid token' });
   }
 
-  req.user = user;
+  req.user = session;
+  req.sessionTokenHash = tokenHash;
   next();
 };
 
@@ -121,9 +184,27 @@ export const createApp = (db = getDb()) => {
 
   const app = express();
   const authMiddleware = createAuthMiddleware(db);
+  const allowedOrigins = getAllowedOrigins();
 
-  app.use(cors());
+  app.use(cors({
+    origin(origin, callback) {
+      callback(null, !origin || allowedOrigins.has(origin));
+    },
+    credentials: true,
+  }));
   app.use(express.json());
+  app.use((req, res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      return next();
+    }
+
+    const origin = req.get('origin');
+    if (!origin || !allowedOrigins.has(origin)) {
+      return res.status(403).json({ message: 'Invalid request origin' });
+    }
+
+    next();
+  });
 
   app.post('/api/auth/register', (req, res) => {
     const { name, email, password } = req.body || {};
@@ -141,17 +222,15 @@ export const createApp = (db = getDb()) => {
 
     const { hash, salt } = hashPassword(String(password));
     const userId = crypto.randomUUID();
-    const token = generateToken();
-
     db.prepare(`
-      INSERT INTO users (id, name, email, password_hash, password_salt, role, token)
-      VALUES (?, ?, ?, ?, ?, 'user', ?)
-    `).run(userId, String(name).trim(), normalizedEmail, hash, salt, token);
+      INSERT INTO users (id, name, email, password_hash, password_salt, role)
+      VALUES (?, ?, ?, ?, ?, 'user')
+    `).run(userId, String(name).trim(), normalizedEmail, hash, salt);
 
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+    issueSession(db, userId, res);
 
     return res.status(201).json({
-      token,
       user: toPublicUser(user),
     });
   });
@@ -170,11 +249,9 @@ export const createApp = (db = getDb()) => {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
-    const token = generateToken();
-    db.prepare('UPDATE users SET token = ? WHERE id = ?').run(token, user.id);
+    issueSession(db, user.id, res);
 
     return res.json({
-      token,
       user: toPublicUser(user),
     });
   });
@@ -184,7 +261,8 @@ export const createApp = (db = getDb()) => {
   });
 
   app.post('/api/auth/logout', authMiddleware, (req, res) => {
-    db.prepare('UPDATE users SET token = NULL WHERE id = ?').run(req.user.id);
+    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(req.sessionTokenHash);
+    res.clearCookie(SESSION_COOKIE_NAME, getClearCookieOptions());
     return res.json({ ok: true });
   });
 

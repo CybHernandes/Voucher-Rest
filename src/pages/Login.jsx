@@ -21,7 +21,7 @@ export default function Login() {
 
     try {
       const result = await base44.auth.loginViaEmailPassword(email, password);
-      if (result?.access_token) {
+      if (result?.user) {
         const target = safeReturnTo();
         window.location.assign(target || '/');
         return;

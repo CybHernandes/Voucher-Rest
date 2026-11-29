@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { base44 } from '@/api/base44Client';
 
 export default function Register() {
   const navigate = useNavigate();
@@ -26,24 +27,7 @@ export default function Register() {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: form.name,
-          email: form.email,
-          password: form.password,
-        }),
-      });
-
-      const payload = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        throw new Error(payload.message || 'Não foi possível criar a conta.');
-      }
-
-      sessionStorage.setItem('voucher_rest_user', JSON.stringify(payload.user));
-      sessionStorage.setItem('voucher_rest_token', payload.token);
+      await base44.auth.register(form.name, form.email, form.password);
       window.location.assign('/');
     } catch (err) {
       setError(err.message || 'Não foi possível criar a conta.');

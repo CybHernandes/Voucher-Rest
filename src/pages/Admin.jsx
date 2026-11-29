@@ -5,15 +5,12 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatCurrency, formatDate, getEffectiveStatus, TIPOS } from '@/lib/voucherUtils';
 
-const getToken = () => sessionStorage.getItem('voucher_rest_token');
-
 const apiRequest = async (path, options = {}) => {
-  const token = getToken();
   const response = await fetch(path, {
     ...options,
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     },
   });

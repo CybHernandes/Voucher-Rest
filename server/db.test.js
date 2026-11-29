@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
 import { createDb, hashPassword } from './db.js';
 
 test('hashPassword should create a secure hash and salt', () => {
@@ -22,5 +27,49 @@ test('createDb should initialize tables', () => {
   const names = tables.map((row) => row.name);
 
   assert.ok(names.includes('users'));
+  assert.ok(names.includes('sessions'));
   assert.ok(names.includes('vouchers'));
+  assert.equal(
+    db.prepare('PRAGMA table_info(users)').all().some((column) => column.name === 'token'),
+    false
+  );
+  db.close();
+});
+
+test('createDb removes the legacy plaintext token column and preserves user accounts', (t) => {
+  const dbPath = path.join(os.tmpdir(), `voucher-rest-legacy-${crypto.randomUUID()}.sqlite`);
+  let migratedDb;
+
+  t.after(() => {
+    migratedDb?.close();
+    fs.rmSync(dbPath, { force: true });
+  });
+
+  const legacyDb = new DatabaseSync(dbPath);
+  legacyDb.exec(`
+    CREATE TABLE users (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      password_salt TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'admin',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      token TEXT
+    );
+  `);
+  legacyDb.prepare(`
+    INSERT INTO users (id, name, email, password_hash, password_salt, token)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run('legacy-user', 'Legacy User', 'legacy@example.com', 'hash', 'salt', 'plaintext-token');
+  legacyDb.close();
+
+  migratedDb = createDb(dbPath);
+
+  assert.equal(
+    migratedDb.prepare('PRAGMA table_info(users)').all().some((column) => column.name === 'token'),
+    false
+  );
+  assert.equal(migratedDb.prepare('SELECT name FROM users WHERE id = ?').get('legacy-user').name, 'Legacy User');
+  assert.equal(migratedDb.prepare('SELECT COUNT(*) AS total FROM sessions').get().total, 0);
 });
