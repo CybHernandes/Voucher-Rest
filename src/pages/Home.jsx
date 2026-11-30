@@ -6,7 +6,7 @@ import VoucherTable from "@/components/voucher/VoucherTable";
 import ExpiringSoonBanner from "@/components/voucher/ExpiringSoonBanner";
 import MetricCards from "@/components/voucher/MetricCards";
 import { getEffectiveStatus, isExpiringSoon, todayISO } from "@/lib/voucherUtils";
-import { base44 } from '@/api/base44Client';
+import { authClient } from '@/api/authClient';
 
 const createInitialVouchers = () => [
   {
@@ -161,7 +161,7 @@ export default function Home() {
   const handleLogout = async () => {
     setLogoutError("");
     try {
-      await base44.auth.logout();
+      await authClient.logout();
     } catch (error) {
       setLogoutError(error.message || 'Não foi possível encerrar a sessão.');
     }

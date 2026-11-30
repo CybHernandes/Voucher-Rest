@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { base44 } from '@/api/base44Client';
+import { authClient } from '@/api/authClient';
 
 export default function Register() {
   const navigate = useNavigate();
@@ -27,7 +27,7 @@ export default function Register() {
     setIsSubmitting(true);
 
     try {
-      await base44.auth.register(form.name, form.email, form.password);
+      await authClient.register(form.name, form.email, form.password);
       window.location.assign('/');
     } catch (err) {
       setError(err.message || 'Não foi possível criar a conta.');

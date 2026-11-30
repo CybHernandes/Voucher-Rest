@@ -3,23 +3,13 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { createApp } from '../../server/index.js';
 import { createDb } from '../../server/db.js';
-import { base44 } from './Client.js';
+import { authClient } from './authClient.js';
 
 const FRONTEND_ORIGIN = 'http://localhost:5173';
 
-const createSessionStorage = () => {
-  const values = new Map();
-  return {
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, String(value)),
-    removeItem: (key) => values.delete(key),
-  };
-};
-
-const createWindow = (sessionStorage, path) => {
+const createWindow = (path) => {
   const location = new URL(path, 'http://localhost:5173');
   return {
-    sessionStorage,
     location: {
       origin: location.origin,
       href: location.href,
@@ -41,7 +31,6 @@ test('local login restores its session after reload and redirects expired tokens
   const originalFetch = globalThis.fetch;
   const originalWindow = globalThis.window;
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const sessionStorage = createSessionStorage();
   let sessionCookie = null;
 
   t.after(async () => {
@@ -86,32 +75,29 @@ test('local login restores its session after reload and redirects expired tokens
   });
   assert.equal(registration.status, 201);
 
-  globalThis.window = createWindow(sessionStorage, '/login');
-  const login = await base44.auth.loginViaEmailPassword(' LOCAL-USER@example.com ', 'a-secure-password');
+  globalThis.window = createWindow('/login');
+  const login = await authClient.login(' LOCAL-USER@example.com ', 'a-secure-password');
   assert.equal(login.user.email, 'local-user@example.com');
-  assert.equal(sessionStorage.getItem('voucher_rest_token'), null);
   assert.ok(sessionCookie.startsWith('voucher_rest_session='));
-  assert.equal((await base44.app.getPublicSettings()).id, 'local-dev');
 
-  globalThis.window = createWindow(sessionStorage, '/');
-  assert.equal((await base44.auth.me()).id, login.user.id);
+  globalThis.window = createWindow('/');
+  assert.equal((await authClient.me()).id, login.user.id);
 
   const rawToken = sessionCookie.slice(sessionCookie.indexOf('=') + 1);
   const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
   db.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?')
     .run(new Date(Date.now() - 1000).toISOString(), tokenHash);
-  globalThis.window = createWindow(sessionStorage, '/admin');
-  await assert.rejects(base44.auth.me(), (error) => error.status === 401);
+  globalThis.window = createWindow('/admin');
+  await assert.rejects(authClient.me(), (error) => error.status === 401);
   assert.equal(sessionCookie, null);
 
   const expiredUrl = globalThis.window.location.href;
-  base44.auth.redirectToLogin(expiredUrl);
+  authClient.redirectToLogin(expiredUrl);
 
   const redirect = new URL(globalThis.window.location.href);
   assert.equal(redirect.pathname, '/login');
   assert.equal(redirect.searchParams.get('returnTo'), expiredUrl);
-  assert.equal(sessionStorage.getItem('voucher_rest_user'), null);
 
-  globalThis.window = createWindow(sessionStorage, '/login');
-  await assert.rejects(base44.auth.me(), (error) => error.status === 401);
+  globalThis.window = createWindow('/login');
+  await assert.rejects(authClient.me(), (error) => error.status === 401);
 });

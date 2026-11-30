@@ -3,7 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { base44 } from '@/api/base44Client';
+import { authClient } from '@/api/authClient';
 import { safeReturnTo } from '@/lib/authReturnTo';
 
 export default function Login() {
@@ -20,7 +20,7 @@ export default function Login() {
     setIsSubmitting(true);
 
     try {
-      const result = await base44.auth.loginViaEmailPassword(email, password);
+      const result = await authClient.login(email, password);
       if (result?.user) {
         const target = safeReturnTo();
         window.location.assign(target || '/');
@@ -34,12 +34,6 @@ export default function Login() {
     } finally {
       setIsSubmitting(false);
     }
-  };
-
-  const handleProviderLogin = (provider) => {
-    const returnTo = safeReturnTo();
-    const nextUrl = new URL(returnTo, window.location.origin).toString();
-    base44.auth.loginWithProvider(provider, nextUrl);
   };
 
   const handleGoToRegister = () => {
@@ -59,23 +53,6 @@ export default function Login() {
           <p className="text-sm font-medium uppercase tracking-[0.18em] text-slate-500">Voucher Rest</p>
           <h1 className="mt-3 text-3xl font-bold text-slate-900">Entrar</h1>
           <p className="mt-2 text-sm text-slate-600">Acesse sua conta para continuar.</p>
-        </div>
-
-        <div className="space-y-3">
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full justify-center"
-            onClick={() => handleProviderLogin('google')}
-          >
-            Continuar com Google
-          </Button>
-        </div>
-
-        <div className="my-5 flex items-center gap-3 text-xs uppercase tracking-[0.2em] text-slate-400">
-          <div className="h-px flex-1 bg-slate-200" />
-          ou
-          <div className="h-px flex-1 bg-slate-200" />
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
