@@ -169,6 +169,7 @@ export default function Login() {
                       </Box>
                       <Input
                         id="password"
+                        className="login-password-input"
                         type={isPasswordVisible ? 'text' : 'password'}
                         autoComplete="current-password"
                         placeholder="••••••••"
