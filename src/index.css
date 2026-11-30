@@ -123,7 +123,7 @@
     radial-gradient(at 100% 100%, rgba(236, 72, 153, 0.6) 0px, transparent 50%),
     radial-gradient(at 0% 100%, rgba(16, 185, 129, 0.6) 0px, transparent 50%);
   background-size: 200% 200%;
-  animation: mesh-morph 18s ease-in-out infinite alternate;
+  animation: mesh-morph 13s ease-in-out infinite alternate;
   filter: blur(40px);
   z-index: 1;
 }
@@ -141,7 +141,7 @@
   z-index: 2;
   width: 100%;
   max-width: 32rem;
-  background: rgba(10, 18, 24, 0.86);
+  background: rgba(15, 23, 42, 0.6);
   backdrop-filter: blur(20px);
   padding: 2.5rem;
   border-radius: 20px;
