@@ -96,18 +96,17 @@ export default function Login() {
                       E-mail<Field.RequiredIndicator />
                     </Field.Label>
                     <Box position="relative">
-                      <Mail
-                        aria-hidden="true"
-                        size={20}
-                        style={{
-                          position: 'absolute',
-                          left: '1rem',
-                          top: '50%',
-                          transform: 'translateY(-50%)',
-                          color: '#8795a5',
-                          pointerEvents: 'none',
-                        }}
-                      />
+                      <Box
+                        position="absolute"
+                        left="4"
+                        top="50%"
+                        transform="translateY(-50%)"
+                        zIndex="1"
+                        pointerEvents="none"
+                        color="#8795a5"
+                      >
+                        <Mail aria-hidden="true" size={20} />
+                      </Box>
                       <Input
                         id="email"
                         type="email"
@@ -159,19 +158,17 @@ export default function Login() {
                       </ChakraLink>
                     </Stack>
                     <Box position="relative" width="full">
-                      <LockKeyhole
-                        aria-hidden="true"
-                        size={20}
-                        style={{
-                          position: 'absolute',
-                          left: '1rem',
-                          top: '50%',
-                          transform: 'translateY(-50%)',
-                          color: '#8795a5',
-                          pointerEvents: 'none',
-                          zIndex: 1,
-                        }}
-                      />
+                      <Box
+                        position="absolute"
+                        left="4"
+                        top="50%"
+                        transform="translateY(-50%)"
+                        zIndex="1"
+                        pointerEvents="none"
+                        color="#8795a5"
+                      >
+                        <LockKeyhole aria-hidden="true" size={20} />
+                      </Box>
                       <Input
                         id="password"
                         type={isPasswordVisible ? 'text' : 'password'}

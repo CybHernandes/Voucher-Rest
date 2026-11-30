@@ -156,6 +156,12 @@
   }
 }
 
+@media (max-height: 40rem) {
+  .mesh-content {
+    padding: 1.25rem 2rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mesh-background {
     animation: none;
