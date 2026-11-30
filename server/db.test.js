@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { createDb, hashPassword } from './db.js';
+import { createDb, hashPassword, verifyPassword } from './db.js';
+import { resetLocalPassword } from './reset-local-password.js';
 
 test('hashPassword should create a secure hash and salt', () => {
   const { hash, salt } = hashPassword('123456');
@@ -15,6 +16,26 @@ test('hashPassword should create a secure hash and salt', () => {
   assert.notEqual(hash, '123456');
   assert.ok(hash.length > 20);
   assert.ok(salt.length > 10);
+});
+
+test('local password reset updates the hash and revokes existing sessions', () => {
+  const db = createDb(':memory:');
+  const oldPassword = hashPassword('old-secure-password');
+  db.prepare(`
+    INSERT INTO users (id, name, email, password_hash, password_salt)
+    VALUES (?, ?, ?, ?, ?)
+  `).run('reset-user', 'Reset User', 'reset@example.com', oldPassword.hash, oldPassword.salt);
+  db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+    .run('session-hash', 'reset-user', new Date(Date.now() + 60_000).toISOString());
+
+  assert.equal(resetLocalPassword(db, 'reset@example.com', 'new-secure-password'), true);
+
+  const user = db.prepare('SELECT password_hash, password_salt FROM users WHERE id = ?').get('reset-user');
+  assert.equal(verifyPassword('new-secure-password', user.password_hash, user.password_salt), true);
+  assert.equal(verifyPassword('old-secure-password', user.password_hash, user.password_salt), false);
+  assert.equal(db.prepare('SELECT COUNT(*) AS total FROM sessions WHERE user_id = ?').get('reset-user').total, 0);
+  assert.equal(resetLocalPassword(db, 'missing@example.com', 'new-secure-password'), false);
+  db.close();
 });
 
 test('createDb should initialize tables', () => {
