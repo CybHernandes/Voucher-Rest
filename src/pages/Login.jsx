@@ -45,7 +45,7 @@ export default function Login() {
       setIsSubmitting(false);
     }
   };
-
+  
   return (
     <ChakraProvider value={chakraSystem}>
       <Box as="main" className="mesh-wrapper">
@@ -125,11 +125,9 @@ export default function Login() {
                         pr="4"
                         color="white"
                         fontSize="md"
-                        _placeholder={{ color: '#94a3b8' }}
-                        _focusVisible={{
-                          borderColor: '#76e3d3',
-                          boxShadow: '0 0 0 1px #76e3d3',
-                        }}
+                        _placeholder={{ color: "gray.500" }}
+                        _hover={{ borderColor: "whiteAlpha.300" }}
+                       _focusVisible={{ borderColor: "teal.400", boxShadow: "0 0 0 1px #2c7a7b" }}
                       />
                     </Box>
                   </Stack>
@@ -141,7 +139,7 @@ export default function Login() {
                       <Field.Label
                         htmlFor="password"
                         mb="0"
-                        color="#d1d9e0"
+                        color="gray.200"
                         fontSize="sm"
                         fontWeight="semibold"
                       >
@@ -151,8 +149,8 @@ export default function Login() {
                         asChild
                         fontSize="xs"
                         fontWeight="semibold"
-                        color="#42cdbb"
-                        _hover={{ color: '#8aeee1', textDecoration: 'underline' }}
+                        color="teal.300"
+                       _hover={{ color: "teal.200" }}
                       >
                         <RouterLink to="/forgot-password">Esqueceu a senha?</RouterLink>
                       </ChakraLink>
@@ -188,11 +186,8 @@ export default function Login() {
                         pr="12"
                         color="white"
                         fontSize="md"
-                        _placeholder={{ color: '#94a3b8' }}
-                        _focusVisible={{
-                          borderColor: '#76e3d3',
-                          boxShadow: '0 0 0 1px #76e3d3',
-                        }}
+                        _placeholder={{ color: "gray.500" }}
+                        _focusVisible={{ borderColor: "teal.400", boxShadow: "0 0 0 1px #2c7a7b" }}
                       />
                       <Button
                         type="button"
