@@ -2,7 +2,7 @@ import React from "react";
 import { STATUS_LABELS, STATUS_STYLES } from "@/lib/voucherUtils";
 import { cn } from "@/lib/utils";
 
-export default function StatusBadge({ status, className }) {
+export default function StatusBadge({ status, className = "" }) {
   return (
     <span
       className={cn(

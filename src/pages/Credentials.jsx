@@ -10,7 +10,7 @@ const initialCredentials = [
 export default function Credentials() {
   const [items, setItems] = useState(initialCredentials);
   const [selectedId, setSelectedId] = useState(initialCredentials[0].id);
-  const [revealedIds, setRevealedIds] = useState([]);
+  const [revealedIds, setRevealedIds] = useState(/** @type {number[]} */ ([]));
 
   const selected = useMemo(
     () => items.find((item) => item.id === selectedId) || items[0],

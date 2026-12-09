@@ -19,7 +19,9 @@ const apiRequest = async (path, options = {}) => {
   const payload = contentType.includes('application/json') ? await response.json() : null;
 
   if (!response.ok) {
-    const error = new Error(payload?.message || 'Request failed');
+    const error = /** @type {Error & { status: number }} */ (
+      new Error(payload?.message || 'Request failed')
+    );
     error.status = response.status;
     throw error;
   }

@@ -125,7 +125,7 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, rgba(7, 8, 9, 0.82), rgba(7, 8, 9, 0.59) 65%, rgba(7, 8, 9, 0.5)),
+    linear-gradient(90deg, rgba(7, 8, 9, 0.925), rgba(7, 8, 9, 0.767) 65%, rgba(7, 8, 9, 0.5)),
     linear-gradient(0deg, rgba(7, 8, 9, 0.72), transparent 55%, rgba(7, 8, 9, 0.28));
 }
 
@@ -141,7 +141,7 @@
   display: flex;
   align-items: center;
   gap: 1rem;
-  color: #ffa000;
+  color: #ff6a13;
 }
 
 .login-brand {
@@ -165,7 +165,7 @@
 
 .login-eyebrow,
 .login-welcome {
-  color: #9da2a8;
+  color: #96928b;
   font-size: 0.875rem;
   font-weight: 700;
   letter-spacing: 0.2em;
@@ -184,7 +184,7 @@
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 999px;
-  background: #ffa000;
+  background: #96928b;
 }
 
 .login-story-title {
@@ -197,7 +197,7 @@
 }
 
 .login-story-title span {
-  color: #ffa000;
+  color: #ff6a13;
 }
 
 .login-story-description {
@@ -212,8 +212,8 @@
   position: absolute;
   bottom: clamp(2rem, 3vw, 3.5rem);
   left: clamp(2.5rem, 3.8vw, 4.5rem);
-  color: #9da2a8;
-  font-size: 0.9rem;
+  color: #8e8e8e;
+  font-size: 0.7rem;
 }
 
 .login-panel {
@@ -224,7 +224,7 @@
   align-items: center;
   justify-content: center;
   padding: clamp(1.5rem, 5vh, 3rem) clamp(2.5rem, 6vw, 7rem);
-  background: #111315;
+  background: #1D221E;
 }
 
 .login-form-wrap {
@@ -299,7 +299,7 @@
 }
 
 .login-input:focus-visible {
-  border-color: #ffa000;
+  border-color: #ff6a13;
   outline: none;
   box-shadow: 0 0 0 3px rgba(255, 160, 0, 0.25);
 }
@@ -325,14 +325,14 @@
 }
 
 .login-forgot-link {
-  color: #ffa000;
+  color: #ff6a13;
   font-size: 0.875rem;
   font-weight: 700;
   text-decoration: none;
 }
 
 .login-forgot-link:hover {
-  color: #ffbd4a;
+  color: #c75514;
   text-decoration: underline;
 }
 
@@ -345,7 +345,7 @@
   gap: 0.75rem;
   border: 0;
   border-radius: 1.1rem;
-  background: #ffa000;
+  background: #ff6a13;
   color: #111315;
   font-size: 1.125rem;
   font-weight: 800;
@@ -353,12 +353,12 @@
 }
 
 .login-submit:hover:not(:disabled) {
-  background: #ffb52e;
+  background: #c45414;
   transform: translateY(-1px);
 }
 
 .login-submit:active:not(:disabled) {
-  background: #f09400;
+  background: #ff6a13;
   transform: translateY(0);
 }
 

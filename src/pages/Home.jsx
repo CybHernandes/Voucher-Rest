@@ -62,7 +62,9 @@ const apiRequest = async (path, options = {}) => {
     : null;
 
   if (!response.ok) {
-    const error = new Error(payload?.message || 'Request failed');
+    const error = /** @type {Error & { status: number; data?: unknown }} */ (
+      new Error(payload?.message || 'Request failed')
+    );
     error.status = response.status;
     error.data = payload;
     throw error;

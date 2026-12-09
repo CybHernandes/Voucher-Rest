@@ -14,7 +14,9 @@ const request = async (path, options = {}) => {
   const payload = contentType.includes('application/json') ? await response.json() : null;
 
   if (!response.ok) {
-    const error = new Error(payload?.message || 'Request failed');
+    const error = /** @type {Error & { status: number; data?: unknown }} */ (
+      new Error(payload?.message || 'Request failed')
+    );
     error.status = response.status;
     error.data = payload;
     throw error;
@@ -56,7 +58,9 @@ export const authClient = {
 
   async login(email, password) {
     if (!email || !password) {
-      const error = new Error('Email and password are required');
+      const error = /** @type {Error & { status: number }} */ (
+        new Error('Email and password are required')
+      );
       error.status = 400;
       throw error;
     }
