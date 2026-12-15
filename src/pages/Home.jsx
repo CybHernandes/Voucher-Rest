@@ -211,15 +211,8 @@ export default function Home() {
 
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold uppercase tracking-[0.2em] text-stone-500">Fluxo</p>
-                <h2 className="mt-1 text-2xl font-bold text-stone-900">Vouchers</h2>
-              </div>
+              
 
-              <Button onClick={() => window.location.assign('/')} className="rounded-lg bg-amber-600 text-white hover:bg-amber-700">
-                <Plus className="mr-2 h-4 w-4" />
-                Novo voucher
-              </Button>
             </div>
 
             {voucherActionError ? (
