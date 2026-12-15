@@ -1,51 +1,12 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Plus, LogOut } from "lucide-react";
 import VoucherForm from "@/components/voucher/VoucherForm";
 import VoucherTable from "@/components/voucher/VoucherTable";
 import ExpiringSoonBanner from "@/components/voucher/ExpiringSoonBanner";
 import MetricCards from "@/components/voucher/MetricCards";
-import { getEffectiveStatus, isExpiringSoon, todayISO } from "@/lib/voucherUtils";
+import { getEffectiveStatus, isExpiringSoon } from "@/lib/voucherUtils";
 import { authClient } from '@/api/authClient';
-
-const createInitialVouchers = () => [
-  {
-    id: "v-1",
-    nome: "Voucher Aniversário",
-    tipo: "Comum",
-    valor: 150,
-    data_emitida: todayISO(),
-    data_vencimento: "2026-10-20",
-    status: "ativo",
-  },
-  {
-    id: "v-2",
-    nome: "Desconto de Boas-vindas",
-    tipo: "Evento",
-    valor: 80,
-    data_emitida: "2026-09-01",
-    data_vencimento: "2026-09-25",
-    status: "ativo",
-  },
-  {
-    id: "v-3",
-    nome: "Cliente VIP",
-    tipo: "Serviço",
-    valor: 320,
-    data_emitida: "2026-08-10",
-    data_vencimento: "2026-09-15",
-    status: "resgatado",
-  },
-  {
-    id: "v-4",
-    nome: "Promoção de encerramento",
-    tipo: "Comum",
-    valor: 200,
-    data_emitida: "2026-07-01",
-    data_vencimento: "2026-07-20",
-    status: "cancelado",
-  },
-];
 
 const apiRequest = async (path, options = {}) => {
   const response = await fetch(path, {
@@ -80,19 +41,36 @@ export default function Home() {
   const [dismissedBanner, setDismissedBanner] = useState(false);
   const [voucherActionError, setVoucherActionError] = useState("");
   const [logoutError, setLogoutError] = useState("");
+  const [isLoadingVouchers, setIsLoadingVouchers] = useState(true);
+  const [voucherLoadError, setVoucherLoadError] = useState("");
+
+  const loadVouchers = useCallback(async () => {
+    setIsLoadingVouchers(true);
+    setVoucherLoadError("");
+
+    try {
+      const payload = await apiRequest('/api/vouchers');
+      if (!Array.isArray(payload?.vouchers)) {
+        throw new Error('Invalid voucher response');
+      }
+      setVouchers(payload.vouchers);
+    } catch (error) {
+      console.error('Failed to load vouchers:', error);
+      if (error?.status === 401) {
+        setVoucherLoadError('Sua sessão expirou. Saia e entre novamente.');
+      } else if (error?.status === 403) {
+        setVoucherLoadError('Sua conta não tem permissão para consultar vouchers. Fale com um administrador.');
+      } else {
+        setVoucherLoadError('Não foi possível carregar os vouchers. Verifique a conexão e tente novamente.');
+      }
+    } finally {
+      setIsLoadingVouchers(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const loadVouchers = async () => {
-      try {
-        const payload = await apiRequest('/api/vouchers');
-        setVouchers(payload.vouchers || []);
-      } catch {
-        setVouchers(createInitialVouchers());
-      }
-    };
-
     loadVouchers();
-  }, []);
+  }, [loadVouchers]);
 
   const filteredVouchers = useMemo(() => {
     const normalized = search.toLowerCase();
@@ -200,38 +178,51 @@ export default function Home() {
           </div>
         ) : null}
 
-        {!dismissedBanner && expiringSoon.length > 0 && (
-          <ExpiringSoonBanner vouchers={expiringSoon} onDismiss={() => setDismissedBanner(true)} />
-        )}
-
-        <MetricCards vouchers={vouchers} />
-
-        <div className="grid gap-6 xl:grid-cols-[360px_1fr]">
-          <VoucherForm onCreate={handleCreate} />
-
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              
-
-            </div>
-
-            {voucherActionError ? (
-              <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                {voucherActionError}
-              </div>
-            ) : null}
-
-            <VoucherTable
-              vouchers={filteredVouchers}
-              filter={filter}
-              onFilterChange={setFilter}
-              search={search}
-              onSearchChange={setSearch}
-              onResgatar={handleResgatar}
-              onCancelar={handleCancelar}
-            />
+        {isLoadingVouchers ? (
+          <div role="status" className="rounded-md border border-stone-200 bg-white px-4 py-6 text-center text-sm text-stone-600">
+            Carregando vouchers...
           </div>
-        </div>
+        ) : voucherLoadError ? (
+          <div role="alert" className="flex flex-col gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between">
+            <p>{voucherLoadError}</p>
+            <Button type="button" variant="outline" onClick={loadVouchers}>
+              Tentar novamente
+            </Button>
+          </div>
+        ) : (
+          <>
+            {!dismissedBanner && expiringSoon.length > 0 && (
+              <ExpiringSoonBanner vouchers={expiringSoon} onDismiss={() => setDismissedBanner(true)} />
+            )}
+
+            <MetricCards vouchers={vouchers} />
+
+            <div className="grid gap-6 xl:grid-cols-[360px_1fr]">
+              <VoucherForm onCreate={handleCreate} />
+
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                </div>
+
+                {voucherActionError ? (
+                  <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                    {voucherActionError}
+                  </div>
+                ) : null}
+
+                <VoucherTable
+                  vouchers={filteredVouchers}
+                  filter={filter}
+                  onFilterChange={setFilter}
+                  search={search}
+                  onSearchChange={setSearch}
+                  onResgatar={handleResgatar}
+                  onCancelar={handleCancelar}
+                />
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
