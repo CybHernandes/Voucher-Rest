@@ -23,7 +23,7 @@ O cadastro público cria contas com o papel `user`. Somente contas com papel `ad
 UPDATE users SET role = 'admin' WHERE email = 'admin@email.com';
 ```
 
-Antes de publicar esta correção, revise os usuários existentes: contas criadas pela versão anterior podem ter recebido o papel `admin` automaticamente. Rebaixe para `user` qualquer conta administrativa que não seja reconhecida:
+Após uma atualização, revise os usuários existentes e confirme que somente pessoas autorizadas tenham o papel `admin`. Rebaixe para `user` qualquer conta administrativa que não seja reconhecida:
 
 ```sql
 UPDATE users SET role = 'user' WHERE email = 'conta-nao-reconhecida@email.com';
